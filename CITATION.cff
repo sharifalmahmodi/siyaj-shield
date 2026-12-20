@@ -1,0 +1,26 @@
+cff-version: 1.2.0
+title: "Siyaj — Arab brand-impersonation shield (TAQLID algorithm)"
+message: "If you use Siyaj or the TAQLID algorithm, please cite it as below."
+type: software
+authors:
+  - family-names: "AL-MAHMODI"
+    given-names: "Sharif Ahmed Mohammed Musaed"
+version: 0.1.0
+date-released: 2026-12-20
+license: MIT
+abstract: >-
+  Self-hosted platform scoring impersonation of Arab brands across scripts.
+  TAQLID (Transliteration-Aware Quantified Lookalike Impersonation Distance),
+  an original algorithm by Sharif Ahmed Mohammed Musaed AL-MAHMODI
+  (AI-assisted implementation, disclosed), combines skeleton folding,
+  lure-token stripping, transliteration-variant matching, confusable-pair
+  weighted edit distance and position terms. Includes a lexical phishing
+  model, Arabic scam-message lexicon layer, analyst console, feed worker,
+  blocklist export and SDK. Zero dependencies.
+keywords:
+  - phishing
+  - brand protection
+  - typosquatting
+  - arabic
+  - fraud prevention
+  - TAQLID

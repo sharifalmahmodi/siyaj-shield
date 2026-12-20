@@ -1,0 +1,22 @@
+services:
+  api:
+    build: .
+    environment:
+      SIYAJ_TOKEN: ${SIYAJ_TOKEN:?set SIYAJ_TOKEN in .env}
+    ports:
+      - "8790:8790"
+    volumes:
+      - siyaj-data:/data
+    restart: unless-stopped
+  worker:
+    build: .
+    environment:
+      SIYAJ_TOKEN: ${SIYAJ_TOKEN:?set SIYAJ_TOKEN in .env}
+    command: ["siyaj", "worker", "--db", "/data/siyaj.db"]
+    volumes:
+      - siyaj-data:/data
+    restart: unless-stopped
+    depends_on:
+      - api
+volumes:
+  siyaj-data:
