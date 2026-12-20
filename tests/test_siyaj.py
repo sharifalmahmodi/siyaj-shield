@@ -1,0 +1,159 @@
+import json
+import os
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
+
+from siyaj.brands import BRANDS
+from siyaj.engine import Engine
+from siyaj.features import FEATURE_NAMES, extract
+from siyaj.message import normalize_ar, score_message
+from siyaj.report import warning_sheet
+from siyaj.store import Store
+from siyaj.taqlid import (registrable_domain, score_host, score_url,
+                          skeleton, strip_lures, weighted_distance)
+
+
+class TestTaqlid(unittest.TestCase):
+    def test_skeleton_homoglyphs(self):
+        self.assertEqual(skeleton("a1rajhi"), skeleton("alrajhi"))
+        self.assertEqual(skeleton("rnashreq"), skeleton("mashreq"))
+        self.assertEqual(skeleton("paypa1"), skeleton("paypal"))
+
+    def test_weighted_distance_confusable_cheaper(self):
+        self.assertLess(weighted_distance("alrajhi", "alrajhy"),
+                        weighted_distance("alrajhi", "alrajhz"))
+
+    def test_transposition_cheap(self):
+        self.assertLess(weighted_distance("absher", "absehr"), 1.0)
+
+    def test_strip_lures(self):
+        core, n = strip_lures("alrajhi-secure")
+        self.assertEqual(core, "alrajhi"); self.assertEqual(n, 1)
+        core, n = strip_lures("login-absher-verify")
+        self.assertEqual(core, "absher"); self.assertEqual(n, 2)
+
+    def test_registrable_arab_cctld(self):
+        self.assertEqual(registrable_domain("login.alrajhibank.com.sa"),
+                         "alrajhibank.com.sa")
+        self.assertEqual(registrable_domain("a.b.example.com"), "example.com")
+
+    def test_official_exempt(self):
+        r = score_host("login.alrajhibank.com.sa", BRANDS)
+        self.assertTrue(r["official"]); self.assertEqual(r["score"], 0.0)
+
+    def test_lure_impersonation_high(self):
+        r = score_host("alrajhi-secure-login.xyz", BRANDS)
+        self.assertGreater(r["score"], 0.85)
+        self.assertEqual(r["brand"], "Al Rajhi Bank")
+
+    def test_transliteration_variant(self):
+        r = score_host("elrajhi-verify.top", BRANDS)
+        self.assertGreater(r["score"], 0.8)
+
+    def test_subdomain_parking(self):
+        r = score_host("absher.secure-login.xyz", BRANDS)
+        self.assertEqual(r["position"], "subdomain")
+        self.assertGreater(r["score"], 0.85)
+
+    def test_unrelated_domain_low(self):
+        r = score_host("wikipedia.org", BRANDS)
+        self.assertLess(r["score"], 0.6)
+
+    def test_short_token_no_false_positive(self):
+        # 'du'/'stc' must not match every short label
+        self.assertLessEqual(score_host("dune.com", BRANDS)["score"], 0.6)
+
+    def test_path_brand(self):
+        r = score_url("https://secure-update.xyz/alrajhi/login", BRANDS)
+        self.assertGreaterEqual(r["score"], 0.78)
+
+
+class TestEngine(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.engine = Engine()
+
+    def test_official_low(self):
+        v = self.engine.check_url("https://www.alrajhibank.com.sa/login")
+        self.assertEqual(v["band"], "low"); self.assertTrue(v["official"])
+
+    def test_impersonation_high(self):
+        v = self.engine.check_url("https://alrajhi-secure-verify.xyz/login")
+        self.assertEqual(v["band"], "high")
+        self.assertIn("الراجحي", v["brand_ar"])
+
+    def test_reasons_bilingual(self):
+        v = self.engine.check_url("https://absher-login-update.top/")
+        self.assertTrue(v["reasons_ar"] and v["reasons_en"])
+
+    def test_features_complete(self):
+        f = extract("https://example.com/path?q=1", {"score": 0.5, "position": None})
+        self.assertEqual(set(f), set(FEATURE_NAMES))
+
+    def test_message_scoring(self):
+        v = self.engine.check_message(
+            "عميلنا العزيز سيتم إيقاف حسابك فوراً، حدّث بياناتك وشارك رمز التحقق "
+            "https://alrajhi-secure.xyz")
+        self.assertEqual(v["band"], "high")
+        self.assertTrue(v["message"]["hits"])
+
+    def test_message_benign_low(self):
+        v = self.engine.check_message("موعدنا غداً الساعة الخامسة إن شاء الله")
+        self.assertEqual(v["band"], "low")
+
+
+class TestMessage(unittest.TestCase):
+    def test_normalize(self):
+        self.assertEqual(normalize_ar("إيقافُ الحساب"), "ايقاف الحساب")
+
+    def test_lexicon_unvalidated_flag(self):
+        self.assertFalse(score_message("عاجل")["validated"])
+
+
+class TestStore(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
+        self.store = Store(self.tmp.name)
+
+    def tearDown(self):
+        os.unlink(self.tmp.name)
+
+    def test_seed_and_brands(self):
+        self.assertEqual(self.store.seed_brands(BRANDS), len(BRANDS))
+        self.assertEqual(self.store.seed_brands(BRANDS), 0)
+        self.assertEqual(len(self.store.list_brands()), len(BRANDS))
+
+    def test_verdict_incident_blocklist(self):
+        self.store.record_verdict("https://x.xyz", "url", 0.9, "high",
+                                  "Al Rajhi Bank", "registrable", {}, "test")
+        iid = self.store.open_incident("x.xyz", "Al Rajhi Bank", 0.9)
+        self.assertEqual(self.store.open_incident("x.xyz", "Al Rajhi Bank", 0.9), iid)
+        self.store.block("x.xyz", "confirmed")
+        self.assertTrue(self.store.is_blocked("x.xyz"))
+        self.assertIn("0.0.0.0 x.xyz", self.store.export_blocklist("hosts"))
+        self.assertIn("x.xyz CNAME .", self.store.export_blocklist("rpz"))
+        self.assertEqual(json.loads(self.store.export_blocklist("json"))[0]["host"], "x.xyz")
+        self.store.set_incident(iid, "closed", "analyst1", "takedown sent")
+        self.assertEqual(self.store.list_incidents("open"), [])
+
+    def test_jobs_and_metrics(self):
+        jid = self.store.enqueue("feed", {"url": ""})
+        job = self.store.next_job()
+        self.assertEqual(job["id"], jid)
+        self.store.finish_job(jid, {"urls": 3})
+        self.assertEqual(self.store.metrics()["jobs_pending"], 0)
+
+
+class TestReport(unittest.TestCase):
+    def test_warning_sheet_arabic(self):
+        v = Engine().check_url("https://alrajhi-secure.xyz/login")
+        sheet = warning_sheet(v)
+        self.assertIn("سياج", sheet)
+        self.assertIn("رمز التحقق", sheet)
+
+
+if __name__ == "__main__":
+    unittest.main()
