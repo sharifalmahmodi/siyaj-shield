@@ -26,6 +26,7 @@ fraud losses, half of Saudi respondents losing >$10M/year.
 | TAQLID impersonation benchmark (517 attacks / 19,993 Tranco benign) | **AUC 0.998, recall 98.1% @1% FPR** (Levenshtein 0.744/42.7%, Jaro–Winkler 0.767/59.6%) |
 | Lexical phishing model, 11,430 labeled URLs | AUC 0.868 → **0.874** after adding TAQLID features |
 | Live OpenPhish feed, 300 URLs | engine high 50.0%, high+review 76.3% |
+| IDN homograph robustness (82 generated Cyrillic/Greek lookalike attacks, Unicode + punycode forms / 19,993 Tranco benign) | recall @1% FPR **1.2% → 100%** punycode, 75.6% → **100%** Unicode after IDNA decoding + lookalike folding (0.2.0); benign ≥0.75 share unchanged 0.565% |
 | Speed | ≈18 ms/URL pure Python, threaded API, batch ≤1,000 |
 
 Honest limits, up front: attack domains in the benchmark are generated
@@ -35,6 +36,8 @@ are real same-brand domains in other countries — list *all* official
 domains of your brands before production.
 
 ![Benchmark](docs/screenshots/02-benchmark.png)
+
+![IDN homograph check — real engine output, PIL rendering](docs/screenshots/04-idn-homograph.png)
 
 ## The system (not a single tool)
 
