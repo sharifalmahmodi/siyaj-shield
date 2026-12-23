@@ -1,0 +1,75 @@
+{
+ "n_attacks": 82,
+ "n_benign": 19993,
+ "benign_threshold_1pct_fpr": 0.6789999999999999,
+ "benign_share_ge_0.75": 0.005651978192367329,
+ "forms": {
+  "unicode": {
+   "auc": 0.9993747811734107,
+   "recall_at_1pct_fpr": 1.0,
+   "share_ge_0.90": 1.0,
+   "share_ge_0.75": 1.0,
+   "mean_score": 1.0,
+   "min_score": 1.0,
+   "recall_1pct_1sub": 1.0,
+   "n_1sub": 41,
+   "recall_1pct_2sub": 1.0,
+   "n_2sub": 41
+  },
+  "punycode": {
+   "auc": 0.9993747811734107,
+   "recall_at_1pct_fpr": 1.0,
+   "share_ge_0.90": 1.0,
+   "share_ge_0.75": 1.0,
+   "mean_score": 1.0,
+   "min_score": 1.0,
+   "recall_1pct_1sub": 1.0,
+   "n_1sub": 41,
+   "recall_1pct_2sub": 1.0,
+   "n_2sub": 41
+  }
+ },
+ "max_unicode_punycode_score_diff": 0.0,
+ "lowest_unicode_attacks": [
+  [
+   1.0,
+   "fаwry.com"
+  ],
+  [
+   1.0,
+   "fаաry.com"
+  ],
+  [
+   1.0,
+   "qոbalahli.com"
+  ],
+  [
+   1.0,
+   "qոЬalahli.com"
+  ],
+  [
+   1.0,
+   "rіyadbank.com"
+  ],
+  [
+   1.0,
+   "rіуadbank.com"
+  ],
+  [
+   1.0,
+   "νodafone.com"
+  ],
+  [
+   1.0,
+   "νоdafone.com"
+  ],
+  [
+   1.0,
+   "Ьankalbilad.com"
+  ],
+  [
+   1.0,
+   "Ьankofafrica.com"
+  ]
+ ]
+}

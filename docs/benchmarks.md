@@ -55,6 +55,22 @@ impersonations in it are the TAQLID slice.
   and batch endpoint accepts ≤1,000 URLs. Registry growth is linear;
   length-pruning keeps benign domains cheap.
 
+## 6. IDN homograph robustness (0.2.0, 23 Dec 2026)
+
+Pre-registered before implementation; script `scripts/idn_benchmark.py`,
+raw results `docs/idn-robustness.json`. 82 generated attacks (1–2
+Cyrillic/Greek lookalike substitutions in registry brand tokens, synthetic
+and disclosed), each scored in Unicode and punycode forms, vs the same
+19,993 real Tranco benign domains. Before 0.2.0 the skeleton stripped
+non-Latin letters and punycode was never decoded: recall @1% FPR was
+75.6% (Unicode) and **1.2%** (punycode, AUC 0.655) — the form feeds and
+logs actually carry was effectively invisible. After IDNA decoding plus
+Cyrillic/Greek/Armenian lookalike folding in the skeleton: recall @1% FPR
+**100% in both forms**, AUC 0.999, max Unicode/punycode score difference
+0.0, and the benign share scoring ≥0.75 unchanged at 0.565% (no new false
+positives on the benign set). Generated attacks remain a proxy; real
+campaign recall still needs a pilot archive (below).
+
 ## 5. What is NOT measured
 
 - Arabic message lexicon: no labeled corpus — unvalidated by design.
