@@ -58,10 +58,43 @@ _CONFUSABLE = [set(p) for p in
                 ("m", "n"), ("d", "t"), ("x", "h"), ("c", "s"), ("j", "y")]]
 
 
+# Cyrillic/Greek/Armenian letters that render like Latin ones (IDN
+# homograph attacks). Keys are lowercase; skeleton() lowercases first.
+# Folding them to Latin makes pаypal (Cyrillic а) skeletonise to paypal
+# instead of dropping the letter. Measured in docs/benchmarks.md §6.
+_LOOKALIKE_FOLD = {
+    "а": "a", "е": "e", "о": "o", "р": "p", "с": "c", "х": "x",
+    "у": "y", "к": "k", "м": "m", "т": "t", "в": "b", "н": "h",
+    "ѕ": "s", "і": "i", "ј": "j", "һ": "h", "ԁ": "d", "ӏ": "l",
+    "ь": "b", "α": "a", "ε": "e", "ι": "i", "κ": "k", "ν": "v",
+    "ο": "o", "ρ": "p", "τ": "t", "υ": "u", "χ": "x", "ω": "w",
+    "β": "b", "η": "n", "ո": "n", "ս": "u", "ց": "g", "ա": "w",
+    "օ": "o", "ᴢ": "z",
+}
+
+
+def decode_idn(host: str) -> str:
+    """Decode punycode (xn--) labels to Unicode; keep failures as-is.
+
+    Feeds and logs carry the punycode form of an IDN homograph while the
+    victim sees the Unicode rendering — both must score identically.
+    """
+    labels = []
+    for label in host.split("."):
+        if label.startswith("xn--"):
+            try:
+                label = label.encode("ascii").decode("idna")
+            except (UnicodeError, ValueError):
+                pass
+        labels.append(label)
+    return ".".join(labels)
+
+
 def skeleton(text: str) -> str:
     """Fold a label to its visual/phonetic skeleton."""
     t = unicodedata.normalize("NFKD", text.lower())
     t = "".join(c for c in t if not unicodedata.combining(c))
+    t = "".join(_LOOKALIKE_FOLD.get(c, c) for c in t)
     t = "".join(_HOMOGLYPH.get(c, c) for c in t)
     for a, b in _MULTI:
         t = t.replace(a, b)
@@ -176,8 +209,8 @@ def registrable_domain(host: str) -> str:
 def host_of(url_or_host: str) -> str:
     s = url_or_host.strip()
     if "://" in s:
-        return (urlparse(s).hostname or "").lower()
-    return s.split("/")[0].split(":")[0].lower()
+        return decode_idn((urlparse(s).hostname or "").lower())
+    return decode_idn(s.split("/")[0].split(":")[0].lower())
 
 
 _TOKEN_CACHE: dict = {}
@@ -196,7 +229,7 @@ def _brand_token_skeletons(brands):
 
 def score_host(host: str, brands) -> dict:
     """Best TAQLID impersonation match for a host against the registry."""
-    host = host.lower().strip(".")
+    host = decode_idn(host.lower().strip("."))
     reg = registrable_domain(host)
     labels = host.split(".")
     reg_labels = reg.split(".")
