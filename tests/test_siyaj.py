@@ -155,5 +155,35 @@ class TestReport(unittest.TestCase):
         self.assertIn("رمز التحقق", sheet)
 
 
+class TestIdnHomograph(unittest.TestCase):
+    """IDN homographs: Unicode and punycode forms must score alike."""
+
+    def test_cyrillic_lookalike_scores_full(self):
+        # pаypal with Cyrillic а (U+0430)
+        r = score_host("p\u0430ypal.com", BRANDS)
+        self.assertGreaterEqual(r["score"], 0.99)
+        self.assertEqual(r["brand"], "PayPal")
+
+    def test_punycode_form_matches_unicode(self):
+        uni = score_host("p\u0430ypal.com", BRANDS)["score"]
+        puny = score_host("xn--pypal-4ve.com", BRANDS)["score"]
+        self.assertAlmostEqual(uni, puny, places=6)
+        self.assertGreaterEqual(puny, 0.99)
+
+    def test_greek_lookalike_and_url_form(self):
+        # αrαbbank with Greek alpha (U+03B1)
+        r = score_url("https://\u03b1r\u03b1bbank.com/login", BRANDS)
+        self.assertGreaterEqual(r["score"], 0.99)
+
+    def test_official_domain_still_exempt(self):
+        r = score_host("paypal.com", BRANDS)
+        self.assertEqual(r["score"], 0.0)
+        self.assertTrue(r["official"])
+
+    def test_invalid_punycode_does_not_crash(self):
+        r = score_host("xn--!!!.com", BRANDS)
+        self.assertGreaterEqual(r["score"], 0.0)
+
+
 if __name__ == "__main__":
     unittest.main()
