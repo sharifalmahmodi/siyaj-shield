@@ -33,7 +33,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 LURE_WORDS = {
     "secure", "login", "signin", "sign", "verify", "verification", "update",
@@ -206,11 +206,18 @@ def registrable_domain(host: str) -> str:
     return host.lower()
 
 
-def host_of(url_or_host: str) -> str:
+def _parse(url_or_host: str):
+    """urlparse with a scheme assumed when missing, so schemeless
+    userinfo (arabbank.com@evil.example/login) parses its authority the
+    way a browser would instead of treating userinfo as part of the host."""
     s = url_or_host.strip()
-    if "://" in s:
-        return decode_idn((urlparse(s).hostname or "").lower())
-    return decode_idn(s.split("/")[0].split(":")[0].lower())
+    if "://" not in s:
+        s = "https://" + s
+    return urlparse(s)
+
+
+def host_of(url_or_host: str) -> str:
+    return decode_idn((_parse(url_or_host).hostname or "").lower())
 
 
 _TOKEN_CACHE: dict = {}
@@ -272,17 +279,53 @@ def score_host(host: str, brands) -> dict:
     return best
 
 
+def _decoded_skeleton(text: str) -> str:
+    """Skeleton after percent-decoding (twice, for double encoding), so
+    %61rabbank and %2561rabbank fold to the same skeleton as arabbank."""
+    for _ in range(2):
+        decoded = unquote(text)
+        if decoded == text:
+            break
+        text = decoded
+    return skeleton(text.lower())
+
+
 def score_url(url: str, brands) -> dict:
     host = host_of(url)
     result = score_host(host, brands)
-    # brand token in path of a foreign domain: weaker but real signal
-    if not result["official"] and "://" in url:
-        path = urlparse(url).path.lower()
-        path_skel = skeleton(path)
+    if not result["official"]:
+        parsed = _parse(url)
+        # Brand in userinfo (https://arabbank.com@evil.example/): the
+        # victim reads the brand as the destination while the browser
+        # goes to the foreign host — deliberate deception, scored above
+        # the path signal. Official-domain userinfo is the strongest
+        # form; a bare brand token in userinfo/password is next.
+        userinfo = ""
+        if parsed.username or parsed.password:
+            userinfo = ":".join(p for p in (parsed.username,
+                                            parsed.password) if p)
+        if userinfo:
+            ui_skel = _decoded_skeleton(userinfo)
+            for brand in brands:
+                cand = None
+                if any(_decoded_skeleton(d) in ui_skel
+                       for d in brand.domains):
+                    cand = 0.95
+                elif any(len(t.replace("-", "")) >= 5
+                         and skeleton(t) in ui_skel
+                         for t in brand.all_tokens):
+                    cand = 0.90
+                if cand is not None and cand > result["score"]:
+                    result.update(score=cand, brand=brand.name_en,
+                                  brand_ar=brand.name_ar,
+                                  token=brand.tokens[0],
+                                  position="userinfo")
+        # brand token in path of a foreign domain: weaker but real signal
+        path_skel = _decoded_skeleton(parsed.path)
         for brand in brands:
             for token in brand.all_tokens:
                 skel_tok = skeleton(token)
-                if len(skel_tok) >= 5 and skel_tok in path_skel:
+                if len(token.replace("-", "")) >= 5 and skel_tok in path_skel:
                     cand = 0.78
                     if cand > result["score"]:
                         result.update(score=cand, brand=brand.name_en,

@@ -41,6 +41,26 @@ def _entropy(s: str) -> float:
     return -sum((c / n) * math.log2(c / n) for c in counts.values())
 
 
+def _is_ip_host(host: str) -> bool:
+    """Dotted quad plus the forms browsers also accept as IPs: single
+    decimal/hex integer (2130706433, 0x7f000001), octal parts
+    (0177.0.0.1), short forms (127.1) and IPv6 literals ([::1] reaches
+    here without brackets via urlparse.hostname)."""
+    if ":" in host:  # IPv6 literal
+        return bool(re.fullmatch(r"[0-9a-f:]+", host))
+    if re.fullmatch(r"0x[0-9a-f]+", host):
+        return True
+    parts = host.split(".")
+    if not 1 <= len(parts) <= 4:
+        return False
+    for part in parts:
+        if re.fullmatch(r"0x[0-9a-f]+", part):
+            continue
+        if not part.isdigit():
+            return False
+    return True
+
+
 def extract(url: str, taqlid: dict | None = None) -> dict:
     s = url.strip()
     if "://" not in s:
@@ -62,7 +82,7 @@ def extract(url: str, taqlid: dict | None = None) -> dict:
         "n_hyphens_host": host.count("-"),
         "n_digits_host_ratio": (sum(c.isdigit() for c in host) / len(host)) if host else 0.0,
         "n_subdomains": max(0, len(labels) - len(reg_labels)),
-        "has_ip_host": 1.0 if re.fullmatch(r"\d{1,3}(\.\d{1,3}){3}", host) else 0.0,
+        "has_ip_host": 1.0 if _is_ip_host(host) else 0.0,
         "has_at": 1.0 if "@" in url.split("://", 1)[-1].split("/")[0] else 0.0,
         "has_port": 1.0 if p.port else 0.0,
         "is_https": 1.0 if p.scheme == "https" else 0.0,
