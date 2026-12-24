@@ -185,5 +185,48 @@ class TestIdnHomograph(unittest.TestCase):
         self.assertGreaterEqual(r["score"], 0.0)
 
 
+class TestUrlFormDeception(unittest.TestCase):
+    def test_official_domain_in_userinfo(self):
+        r = score_url("https://arabbank.com@evil-example.com/login", BRANDS)
+        self.assertEqual(r["host"], "evil-example.com")
+        self.assertEqual(r["position"], "userinfo")
+        self.assertEqual(r["brand"], "Arab Bank")
+        self.assertGreaterEqual(r["score"], 0.95)
+
+    def test_brand_token_in_userinfo_password(self):
+        r = score_url("https://user:arabbank@evil-example.com/", BRANDS)
+        self.assertEqual(r["position"], "userinfo")
+        self.assertGreaterEqual(r["score"], 0.90)
+
+    def test_schemeless_userinfo_host_parsed(self):
+        r = score_url("arabbank.com@evil-example.com/login", BRANDS)
+        self.assertEqual(r["host"], "evil-example.com")
+        self.assertEqual(r["position"], "userinfo")
+        self.assertGreaterEqual(r["score"], 0.95)
+
+    def test_percent_encoded_path_brand(self):
+        plain = score_url("https://evil-example.com/arabbank/login", BRANDS)
+        enc = score_url("https://evil-example.com/%61rabbank/login", BRANDS)
+        dbl = score_url("https://evil-example.com/%2561rabbank/login", BRANDS)
+        self.assertEqual(enc["score"], plain["score"])
+        self.assertEqual(dbl["score"], plain["score"])
+        self.assertEqual(enc["position"], "path")
+
+    def test_official_url_still_exempt(self):
+        r = score_url("https://arabbank.com/login", BRANDS)
+        self.assertTrue(r["official"])
+        self.assertEqual(r["score"], 0.0)
+
+    def test_ip_host_forms(self):
+        for url in ("http://2130706433/login", "http://0x7f000001/login",
+                    "http://0177.0.0.1/login", "http://127.1/login",
+                    "http://[::1]/login", "http://192.168.1.1/login"):
+            self.assertEqual(extract(url)["has_ip_host"], 1.0, url)
+        self.assertEqual(
+            extract("https://example.com/login")["has_ip_host"], 0.0)
+        self.assertEqual(
+            extract("https://123.example.com/")["has_ip_host"], 0.0)
+
+
 if __name__ == "__main__":
     unittest.main()
