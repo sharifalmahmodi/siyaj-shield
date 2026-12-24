@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "siyaj-shield"
-version = "0.2.0"
+version = "0.3.0"
 description = "Self-hosted Arab brand-impersonation shield: TAQLID cross-script lookalike scoring, lexical phishing model, Arabic scam-message layer, analyst console, feed worker, blocklist export and SDK. Zero dependencies."
 readme = "README.md"
 license = { text = "MIT" }
