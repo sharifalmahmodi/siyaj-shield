@@ -6,7 +6,9 @@ import unittest
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-from siyaj.brands import BRANDS
+from siyaj.brands import BRANDS, Brand
+from siyaj.request import (RequestError, parse_batch, parse_brand_payload,
+                           parse_check_url)
 from siyaj.engine import Engine
 from siyaj.features import FEATURE_NAMES, extract
 from siyaj.message import normalize_ar, score_message
@@ -226,6 +228,122 @@ class TestUrlFormDeception(unittest.TestCase):
             extract("https://example.com/login")["has_ip_host"], 0.0)
         self.assertEqual(
             extract("https://123.example.com/")["has_ip_host"], 0.0)
+
+
+class TestRegistryContract(unittest.TestCase):
+    """0.4.0: registry/request contract (docs/registry-contract.json)."""
+
+    def setUp(self):
+        self.tmp = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
+        self.store = Store(self.tmp.name)
+        self.store.seed_brands(BRANDS)
+
+    def tearDown(self):
+        os.unlink(self.tmp.name)
+
+    def test_string_domains_refused_no_substring_whitelist(self):
+        with self.assertRaises(RequestError) as ctx:
+            parse_brand_payload({"name_en": "X", "domains": "arabbank.com",
+                                 "tokens": ["xbank"]})
+        self.assertEqual(ctx.exception.field, "domains")
+        self.assertFalse(score_host("bank.com", BRANDS)["official"])
+        with self.assertRaises(TypeError):
+            Brand("X", "", "arabbank.com", ["xbank"], [])
+
+    def test_uppercase_domain_normalized_scheme_refused(self):
+        brand = parse_brand_payload(
+            {"name_en": "MyBank", "domains": ["MYBANK.EXAMPLE."],
+             "tokens": ["MyBank"]})
+        self.assertEqual(brand["domains"], ["mybank.example"])
+        r = score_url("https://mybank.example/login",
+                      [Brand("MyBank", "", brand["domains"],
+                             brand["tokens"], [])])
+        self.assertTrue(r["official"]); self.assertEqual(r["score"], 0.0)
+        with self.assertRaises(RequestError) as ctx:
+            parse_brand_payload(
+                {"name_en": "MyBank",
+                 "domains": ["https://mybank.example/"],
+                 "tokens": ["mybank"]})
+        self.assertEqual(ctx.exception.field, "domains")
+
+    def test_added_brand_live_after_reload(self):
+        engine = Engine.from_store(self.store)
+        self.store.add_brand("MyBank", "", ["mybank.example"],
+                             ["mybank"], [])
+        engine.reload_from_store(self.store)
+        v = engine.check_url("https://mybank-secure-verify.xyz/login")
+        self.assertEqual(v["band"], "high"); self.assertEqual(v["brand"], "MyBank")
+        self.assertTrue(engine.check_url(
+            "https://mybank.example/login")["official"])
+
+    def test_duplicate_domain_and_name_refused(self):
+        with self.assertRaises(RequestError) as ctx:
+            self.store.add_brand("Copycat", "", ["arabbank.com"],
+                                 ["copycat"], [])
+        self.assertEqual(ctx.exception.field, "domains")
+        with self.assertRaises(RequestError) as ctx:
+            self.store.add_brand("Arab Bank", "", ["copycat.example"],
+                                 ["copycat"], [])
+        self.assertEqual(ctx.exception.field, "name_en")
+
+    def test_batch_string_and_invalid_port_refused_by_name(self):
+        with self.assertRaises(RequestError) as ctx:
+            parse_batch({"urls": "https://evil-example.com/login"})
+        self.assertEqual(ctx.exception.field, "urls")
+        with self.assertRaises(RequestError) as ctx:
+            parse_check_url({"url": "https://e.example:99999/login"})
+        self.assertEqual(ctx.exception.field, "url")
+        from siyaj.cli import main as cli_main
+        self.assertEqual(
+            cli_main(["check-url", "https://e.example:99999/login"]), 3)
+
+    def test_feed_skips_malformed_and_job_fails_by_name(self):
+        import urllib.error
+        import urllib.request
+        from siyaj import worker as worker_mod
+        lines = (b"https://alrajhi-secure-verify.xyz/login\n"
+                 b"https://evil.example:99999/login\n")
+
+        class Stub:
+            def read(self):
+                return lines
+            def __enter__(self):
+                return self
+            def __exit__(self, *a):
+                return False
+
+        real = urllib.request.urlopen
+        try:
+            urllib.request.urlopen = lambda req, timeout=30: Stub()
+            out = worker_mod.ingest_feed(
+                self.store, Engine.from_store(self.store),
+                "https://feed.stub/")
+            self.assertEqual(out["skipped_malformed"], 1)
+            self.assertEqual(out["high"], 1)
+
+            def boom(req, timeout=30):
+                raise urllib.error.URLError("down")
+            urllib.request.urlopen = boom
+            jid = self.store.enqueue("feed", {"url": "https://feed.stub/"})
+            worker_mod.run_worker(self.tmp.name, once=True)
+            status = self.store._read(
+                "SELECT status FROM jobs WHERE id=?", (jid,))[0]["status"]
+            self.assertEqual(status, "failed")
+        finally:
+            urllib.request.urlopen = real
+
+    def test_blocklist_trailing_dot_cannot_bypass(self):
+        self.store.block("evil-example.com", "test")
+        self.assertTrue(self.store.is_blocked("evil-example.com."))
+        self.assertTrue(self.store.is_blocked("EVIL-EXAMPLE.COM"))
+
+    def test_registry_switch_scores_new_tokens(self):
+        a = [Brand("Alpha", "", ["alpha.example"], ["alphabank"], [])]
+        b = [Brand("Beta", "", ["beta.example"], ["betabank"], [])]
+        self.assertEqual(
+            score_host("alphabank-secure.xyz", a)["brand"], "Alpha")
+        self.assertEqual(
+            score_host("betabank-secure.xyz", b)["brand"], "Beta")
 
 
 if __name__ == "__main__":
