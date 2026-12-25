@@ -217,14 +217,21 @@ def _parse(url_or_host: str):
 
 
 def host_of(url_or_host: str) -> str:
-    return decode_idn((_parse(url_or_host).hostname or "").lower())
+    # Trailing dot is DNS-insignificant; keep it out of the host identity
+    # so blocklist/incident matching cannot be bypassed with "evil.com.".
+    return decode_idn((_parse(url_or_host).hostname or "").lower()).rstrip(".")
 
 
 _TOKEN_CACHE: dict = {}
 
 
 def _brand_token_skeletons(brands):
-    key = id(brands)
+    # Content key, not id(brands): a freed registry list's id can be
+    # reused by a different registry, which would silently score against
+    # the previous registry's tokens (0.4.0).
+    key = tuple((b.name_en, tuple(b.all_tokens)) for b in brands)
+    if len(_TOKEN_CACHE) > 8:
+        _TOKEN_CACHE.clear()
     if key not in _TOKEN_CACHE:
         _TOKEN_CACHE[key] = [
             (brand, token, skeleton(token))

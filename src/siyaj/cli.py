@@ -8,6 +8,7 @@ import sys
 from .brands import BRANDS
 from .engine import Engine
 from .report import warning_sheet
+from .request import RequestError
 from .store import Store
 
 
@@ -28,6 +29,14 @@ def main(argv=None):
     sub.add_parser("brands")
 
     args = ap.parse_args(argv)
+    try:
+        return _run(args)
+    except RequestError as exc:
+        print(f"refused: {exc}", file=sys.stderr)
+        return 3
+
+
+def _run(args):
     if args.cmd == "check-url":
         verdict = Engine().check_url(args.url)
         print(warning_sheet(verdict) if args.sheet

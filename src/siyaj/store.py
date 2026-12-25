@@ -10,6 +10,8 @@ import sqlite3
 import threading
 import time
 
+from .request import INCIDENT_STATUSES, RequestError, validate_brand_fields
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS brands (
   id INTEGER PRIMARY KEY, name_en TEXT, name_ar TEXT,
@@ -58,11 +60,26 @@ class Store:
         return len(brands)
 
     def add_brand(self, name_en, name_ar, domains, tokens, variants):
+        # Validated + normalized at the store door too (0.4.0), so no
+        # caller can persist a registry entry that silently never matches
+        # or exempts by substring. Duplicate names/domains are refused:
+        # an official domain claimed by two brands is ambiguous whitelist.
+        brand = validate_brand_fields(name_en, name_ar, domains, tokens,
+                                      variants)
+        for row in self.list_brands():
+            if row["name_en"].lower() == brand["name_en"].lower():
+                raise RequestError("name_en", "brand already registered")
+            clash = set(row["domains"]) & set(brand["domains"])
+            if clash:
+                raise RequestError(
+                    "domains", f"{sorted(clash)[0]} already registered "
+                               f"to {row['name_en']}")
         return self._write(
             "INSERT INTO brands(name_en,name_ar,domains,tokens,variants,created)"
             " VALUES(?,?,?,?,?,?)",
-            (name_en, name_ar, json.dumps(domains), json.dumps(tokens),
-             json.dumps(variants), time.time()))
+            (brand["name_en"], brand["name_ar"], json.dumps(brand["domains"]),
+             json.dumps(brand["tokens"]), json.dumps(brand["variants"]),
+             time.time()))
 
     def list_brands(self):
         rows = self._read("SELECT * FROM brands ORDER BY name_en")
@@ -97,17 +114,26 @@ class Store:
         return self._read("SELECT * FROM incidents ORDER BY id DESC LIMIT 200")
 
     def set_incident(self, incident_id, status, assignee=None, note=None):
-        self._write("UPDATE incidents SET status=?, assignee=COALESCE(?,assignee),"
-                    " note=COALESCE(?,note) WHERE id=?",
-                    (status, assignee, note, incident_id))
+        if status not in INCIDENT_STATUSES:
+            raise RequestError("status", "must be one of "
+                                         + ", ".join(INCIDENT_STATUSES))
+        with self._lock:
+            cur = self.db.execute(
+                "UPDATE incidents SET status=?, assignee=COALESCE(?,assignee),"
+                " note=COALESCE(?,note) WHERE id=?",
+                (status, assignee, note, incident_id))
+            self.db.commit()
+            return cur.rowcount
 
     # blocklist ----------------------------------------------------------
     def block(self, host, reason, ttl_days=90):
+        host = host.strip().lower().rstrip(".")
         now = time.time()
         self._write("INSERT OR REPLACE INTO blocklist(host,reason,added,expires)"
                     " VALUES(?,?,?,?)", (host, reason, now, now + ttl_days * 86400))
 
     def is_blocked(self, host):
+        host = host.strip().lower().rstrip(".")
         rows = self._read("SELECT host FROM blocklist WHERE host=? AND expires>?",
                           (host, time.time()))
         return bool(rows)
@@ -141,6 +167,11 @@ class Store:
     def finish_job(self, job_id, result):
         self._write("UPDATE jobs SET status='done', result=? WHERE id=?",
                     (json.dumps(result, ensure_ascii=False), job_id))
+
+    def fail_job(self, job_id, error):
+        self._write("UPDATE jobs SET status='failed', result=? WHERE id=?",
+                    (json.dumps({"error": str(error)}, ensure_ascii=False),
+                     job_id))
 
     def audit(self, actor, action, detail=""):
         self._write("INSERT INTO audit(ts,actor,action,detail) VALUES(?,?,?,?)",

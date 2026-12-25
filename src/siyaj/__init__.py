@@ -7,5 +7,5 @@ from .brands import BRANDS
 from .engine import Engine
 from .taqlid import score_host, score_url, skeleton
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 __all__ = ["BRANDS", "Engine", "score_host", "score_url", "skeleton", "__version__"]

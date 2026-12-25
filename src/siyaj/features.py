@@ -66,6 +66,10 @@ def extract(url: str, taqlid: dict | None = None) -> dict:
     if "://" not in s:
         s = "http://" + s
     p = urlparse(s)
+    try:
+        port = p.port
+    except ValueError:  # invalid/out-of-range port: feature, not a crash
+        port = -1
     host = (p.hostname or "").lower()
     reg = registrable_domain(host)
     labels = host.split(".") if host else []
@@ -84,7 +88,7 @@ def extract(url: str, taqlid: dict | None = None) -> dict:
         "n_subdomains": max(0, len(labels) - len(reg_labels)),
         "has_ip_host": 1.0 if _is_ip_host(host) else 0.0,
         "has_at": 1.0 if "@" in url.split("://", 1)[-1].split("/")[0] else 0.0,
-        "has_port": 1.0 if p.port else 0.0,
+        "has_port": 1.0 if port else 0.0,
         "is_https": 1.0 if p.scheme == "https" else 0.0,
         "punycode": 1.0 if "xn--" in host else 0.0,
         "shortener": 1.0 if reg in SHORTENERS else 0.0,

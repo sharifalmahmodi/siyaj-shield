@@ -68,8 +68,18 @@ class Brand:
     __slots__ = ("name_en", "name_ar", "domains", "tokens", "variants")
 
     def __init__(self, name_en, name_ar, domains, tokens, variants):
+        # Type guard (0.4.0): a string domains/tokens would otherwise turn
+        # the official exemption into a substring test / iterate as single
+        # characters. Registry writes are validated in siyaj.request; this
+        # keeps direct construction honest too.
+        for field, value in (("domains", domains), ("tokens", tokens),
+                             ("variants", variants)):
+            if isinstance(value, str) or not isinstance(value, (list, tuple)) \
+                    or not all(isinstance(v, str) for v in value):
+                raise TypeError(f"Brand.{field} must be a list of strings")
         self.name_en, self.name_ar = name_en, name_ar
-        self.domains, self.tokens, self.variants = domains, tokens, variants
+        self.domains = [d.strip().lower().rstrip(".") for d in domains]
+        self.tokens, self.variants = list(tokens), list(variants)
 
     @property
     def all_tokens(self):

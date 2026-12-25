@@ -6,6 +6,7 @@ console shows reported customer messages.
 """
 from __future__ import annotations
 
+import hmac
 import html
 import json
 import os
@@ -15,8 +16,11 @@ from urllib.parse import parse_qs, urlparse
 
 from .brands import BRANDS
 from .engine import Engine
+from .request import (RequestError, parse_batch, parse_block,
+                      parse_brand_payload, parse_check_message,
+                      parse_check_url, parse_feed_job,
+                      parse_incident_status, parse_json_body)
 from .store import Store
-from .taqlid import host_of
 
 CONSOLE = """<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <title>سياج — وحدة تحكم المحلل</title>
@@ -49,11 +53,17 @@ def make_handler(store: Store, engine: Engine, token: str | None):
         def _auth(self):
             if not token:
                 return True
-            return self.headers.get("Authorization") == f"Bearer {token}"
+            return hmac.compare_digest(
+                self.headers.get("Authorization") or "", f"Bearer {token}")
 
         def _json_body(self):
-            n = int(self.headers.get("Content-Length") or 0)
-            return json.loads(self.rfile.read(n) or b"{}")
+            try:
+                n = int(self.headers.get("Content-Length") or 0)
+            except ValueError:
+                raise RequestError("body", "invalid Content-Length") from None
+            if n < 0 or n > 16 * 1024 * 1024:
+                raise RequestError("body", "request body too large")
+            return parse_json_body(self.rfile.read(n) if n else b"")
 
         def do_GET(self):
             path = urlparse(self.path).path
@@ -85,6 +95,10 @@ def make_handler(store: Store, engine: Engine, token: str | None):
                 return self._send(200, json.dumps(store.list_incidents(), ensure_ascii=False))
             if path == "/api/blocklist":
                 fmt = parse_qs(urlparse(self.path).query).get("format", ["hosts"])[0]
+                if fmt not in ("hosts", "rpz", "json"):
+                    return self._send(400, json.dumps(
+                        {"error": "format: must be hosts, rpz or json",
+                         "field": "format"}))
                 return self._send(200, store.export_blocklist(fmt), "text/plain")
             return self._send(404, json.dumps({"error": "not found"}))
 
@@ -92,46 +106,60 @@ def make_handler(store: Store, engine: Engine, token: str | None):
             if not self._auth():
                 return self._send(401, json.dumps({"error": "unauthorized"}))
             path = urlparse(self.path).path
-            body = self._json_body()
-            if path == "/api/check/url":
-                verdict = engine.check_url(body["url"])
-                host = verdict["host"]
-                if store.is_blocked(host):
-                    verdict.update(score=1.0, band="high")
-                    verdict["reasons_ar"].append("النطاق في قائمة الحظر المحلية")
-                store.record_verdict(body["url"], "url", verdict["score"],
-                                     verdict["band"], verdict["brand"],
-                                     verdict["position"], verdict, "api")
-                if verdict["band"] == "high" and not verdict["official"]:
-                    store.open_incident(host, verdict["brand"], verdict["score"])
-                return self._send(200, json.dumps(verdict, ensure_ascii=False))
-            if path == "/api/check/message":
-                verdict = engine.check_message(body["text"])
-                store.record_verdict(body["text"][:500], "message", verdict["score"],
-                                     verdict["band"], None, None, verdict, "api")
-                return self._send(200, json.dumps(verdict, ensure_ascii=False))
-            if path == "/api/check/batch":
-                out = [engine.check_url(u) for u in body["urls"][:1000]]
-                return self._send(200, json.dumps({"verdicts": out}, ensure_ascii=False))
-            if path == "/api/brands":
-                bid = store.add_brand(body["name_en"], body.get("name_ar", ""),
-                                      body["domains"], body["tokens"],
-                                      body.get("variants", []))
-                store.audit("api", "brand.add", body["name_en"])
-                return self._send(201, json.dumps({"id": bid}))
-            if path == "/api/block":
-                host = host_of(body["host"])
-                store.block(host, body.get("reason", "analyst"))
-                store.audit("api", "block", host)
-                return self._send(200, json.dumps({"blocked": host}))
-            if path == "/api/incidents/status":
-                store.set_incident(body["id"], body["status"],
-                                   body.get("assignee"), body.get("note"))
-                store.audit("api", "incident.status", str(body["id"]))
-                return self._send(200, json.dumps({"ok": True}))
-            if path == "/api/jobs/feed":
-                jid = store.enqueue("feed", {"url": body.get("url", "")})
-                return self._send(202, json.dumps({"job": jid}))
+            try:
+                body = self._json_body()
+                if path == "/api/check/url":
+                    url = parse_check_url(body)
+                    verdict = engine.check_url(url)
+                    host = verdict["host"]
+                    if store.is_blocked(host):
+                        verdict.update(score=1.0, band="high")
+                        verdict["reasons_ar"].append("النطاق في قائمة الحظر المحلية")
+                    store.record_verdict(url, "url", verdict["score"],
+                                         verdict["band"], verdict["brand"],
+                                         verdict["position"], verdict, "api")
+                    if verdict["band"] == "high" and not verdict["official"]:
+                        store.open_incident(host, verdict["brand"], verdict["score"])
+                    return self._send(200, json.dumps(verdict, ensure_ascii=False))
+                if path == "/api/check/message":
+                    text = parse_check_message(body)
+                    verdict = engine.check_message(text)
+                    store.record_verdict(text[:500], "message", verdict["score"],
+                                         verdict["band"], None, None, verdict, "api")
+                    return self._send(200, json.dumps(verdict, ensure_ascii=False))
+                if path == "/api/check/batch":
+                    out = [engine.check_url(u) for u in parse_batch(body)]
+                    return self._send(200, json.dumps({"verdicts": out}, ensure_ascii=False))
+                if path == "/api/brands":
+                    brand = parse_brand_payload(body)
+                    bid = store.add_brand(brand["name_en"], brand["name_ar"],
+                                          brand["domains"], brand["tokens"],
+                                          brand["variants"])
+                    # Live immediately: reload so the new brand is scored
+                    # against without a restart (0.4.0).
+                    count = engine.reload_from_store(store)
+                    store.audit("api", "brand.add", brand["name_en"])
+                    return self._send(201, json.dumps(
+                        {"id": bid, "brands": count, "live": True}))
+                if path == "/api/block":
+                    host, reason = parse_block(body)
+                    store.block(host, reason)
+                    store.audit("api", "block", host)
+                    return self._send(200, json.dumps({"blocked": host}))
+                if path == "/api/incidents/status":
+                    req = parse_incident_status(body)
+                    if not store.set_incident(req["id"], req["status"],
+                                              req["assignee"], req["note"]):
+                        return self._send(404, json.dumps(
+                            {"error": "id: no such incident", "field": "id"}))
+                    store.audit("api", "incident.status", str(req["id"]))
+                    return self._send(200, json.dumps({"ok": True}))
+                if path == "/api/jobs/feed":
+                    jid = store.enqueue("feed", {"url": parse_feed_job(body)})
+                    return self._send(202, json.dumps({"job": jid}))
+            except RequestError as exc:
+                return self._send(400, json.dumps(
+                    {"error": str(exc), "field": exc.field}, ensure_ascii=False))
             return self._send(404, json.dumps({"error": "not found"}))
 
     return Handler
