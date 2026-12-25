@@ -77,3 +77,38 @@ campaign recall still needs a pilot archive (below).
 - Real Arab-targeted campaign recall: needs a pilot archive from a bank/
   telecom; generated attacks are a proxy, labelled as such.
 - Takedown outcomes, customer-loss reduction: operational, not claimed.
+
+## 7. Registry & request contract (0.4.0, 25 Dec 2026)
+
+Pre-registered before implementation (gap by code inspection, no spot
+probes); script `scripts/registry_contract_benchmark.py`, raw results
+`docs/registry-contract.json`. Legacy behaviour is a labelled in-script
+reproduction of the 0.3.0 paths; fixed behaviour runs through the real
+parsers, store, engine, worker (feed fetch stubbed, no network) and HTTP
+handler. Harm inputs are generated from the registry (disclosed); the
+benign control is the real Tranco top-20k.
+
+45-case invalid grid (one-field mutations of brand/check/batch/block/
+incident/feed payloads): legacy **33 silently accepted + 12 unnamed
+crashes, 0 refused by name**; fixed **45/45 refused by field name**
+(HTTP 400 with `field`, CLI exit 3). Measured harms before: string
+`domains="arabbank.com"` exempted `bank.com` and `rabbank.com` as
+official (substring whitelist); string `tokens` crashed every later
+score (`str + list` in `all_tokens`; both-strings form scored the
+impersonation 0.0); a brand added via the API never reached the running
+engine; an uppercase or scheme-form official domain scored 1.0 against
+itself instead of exempt; batch `urls` as a string returned 30
+per-character verdicts; one invalid-port feed line left the job
+`running` forever; `evil-example.com.` bypassed the blocklist. After:
+all refused/normalized by name, added brand live without restart and
+correctly attributed with its official domain exempt, malformed feed
+line counted `skipped_malformed`, fetch failure marks the job `failed`.
+
+Declared honestly: preregistered bar B3 did **not** trip as written —
+legacy impersonation TAQLID for the added brand was 0.6645, not <0.45,
+because the lexical model and a wrong-brand match (Banque Misr) already
+banded it high; the measured harm is wrong-brand attribution plus the
+brand's own official domain scoring review (0.682) instead of exempt.
+Controls: 8 verdicts byte-identical to 0.3.0, benign ≥0.75 share
+unchanged at 0.565%, 50/50 official domains exempt. Headline TAQLID and
+model AUCs declared unchanged, not re-run.

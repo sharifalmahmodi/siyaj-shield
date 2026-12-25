@@ -1,0 +1,349 @@
+{
+  "invalid_grid": {
+    "n": 45,
+    "legacy_silently_accepted": 33,
+    "legacy_unnamed_crashes": 12,
+    "legacy_refused_by_name": 0,
+    "fixed_refused_by_name": 45,
+    "cases": [
+      {
+        "case": "brand: domains as string",
+        "legacy_0_3_0": "silently accepted",
+        "fixed_0_4_0": "refused (domains)"
+      },
+      {
+        "case": "brand: tokens as string",
+        "legacy_0_3_0": "silently accepted",
+        "fixed_0_4_0": "refused (tokens)"
+      },
+      {
+        "case": "brand: variants as string",
+        "legacy_0_3_0": "silently accepted",
+        "fixed_0_4_0": "refused (variants)"
+      },
+      {
+        "case": "brand: domains empty list",
+        "legacy_0_3_0": "silently accepted",
+        "fixed_0_4_0": "refused (domains)"
+      },
+      {
+        "case": "brand: tokens empty list",
+        "legacy_0_3_0": "silently accepted",
+        "fixed_0_4_0": "refused (tokens)"
+      },
+      {
+        "case": "brand: domain non-string",
+        "legacy_0_3_0": "silently accepted",
+        "fixed_0_4_0": "refused (domains)"
+      },
+      {
+        "case": "brand: token non-string",
+        "legacy_0_3_0": "silently accepted",
+        "fixed_0_4_0": "refused (tokens)"
+      },
+      {
+        "case": "brand: domain with scheme",
+        "legacy_0_3_0": "silently accepted",
+        "fixed_0_4_0": "refused (domains)"
+      },
+      {
+        "case": "brand: domain with path",
+        "legacy_0_3_0": "silently accepted",
+        "fixed_0_4_0": "refused (domains)"
+      },
+      {
+        "case": "brand: domain with port",
+        "legacy_0_3_0": "silently accepted",
+        "fixed_0_4_0": "refused (domains)"
+      },
+      {
+        "case": "brand: domain wildcard",
+        "legacy_0_3_0": "silently accepted",
+        "fixed_0_4_0": "refused (domains)"
+      },
+      {
+        "case": "brand: domain with space",
+        "legacy_0_3_0": "silently accepted",
+        "fixed_0_4_0": "refused (domains)"
+      },
+      {
+        "case": "brand: domain empty string",
+        "legacy_0_3_0": "silently accepted",
+        "fixed_0_4_0": "refused (domains)"
+      },
+      {
+        "case": "brand: domain single label",
+        "legacy_0_3_0": "silently accepted",
+        "fixed_0_4_0": "refused (domains)"
+      },
+      {
+        "case": "brand: token with scheme",
+        "legacy_0_3_0": "silently accepted",
+        "fixed_0_4_0": "refused (tokens)"
+      },
+      {
+        "case": "brand: token empty",
+        "legacy_0_3_0": "silently accepted",
+        "fixed_0_4_0": "refused (tokens)"
+      },
+      {
+        "case": "brand: token one char",
+        "legacy_0_3_0": "silently accepted",
+        "fixed_0_4_0": "refused (tokens)"
+      },
+      {
+        "case": "brand: name_en empty",
+        "legacy_0_3_0": "silently accepted",
+        "fixed_0_4_0": "refused (name_en)"
+      },
+      {
+        "case": "brand: name_en non-string",
+        "legacy_0_3_0": "silently accepted",
+        "fixed_0_4_0": "refused (name_en)"
+      },
+      {
+        "case": "brand: name_ar non-string",
+        "legacy_0_3_0": "silently accepted",
+        "fixed_0_4_0": "refused (name_ar)"
+      },
+      {
+        "case": "brand: unknown typo key",
+        "legacy_0_3_0": "silently accepted",
+        "fixed_0_4_0": "refused (offical_domains)"
+      },
+      {
+        "case": "brand: domains missing",
+        "legacy_0_3_0": "silently accepted",
+        "fixed_0_4_0": "refused (domains)"
+      },
+      {
+        "case": "brand: duplicate official domain",
+        "legacy_0_3_0": "silently accepted",
+        "fixed_0_4_0": "refused (domains)"
+      },
+      {
+        "case": "brand: duplicate name",
+        "legacy_0_3_0": "silently accepted",
+        "fixed_0_4_0": "refused (name_en)"
+      },
+      {
+        "case": "check url missing",
+        "legacy_0_3_0": "unnamed crash (KeyError)",
+        "fixed_0_4_0": "refused (url)"
+      },
+      {
+        "case": "check url int",
+        "legacy_0_3_0": "unnamed crash (AttributeError)",
+        "fixed_0_4_0": "refused (url)"
+      },
+      {
+        "case": "check url list",
+        "legacy_0_3_0": "unnamed crash (AttributeError)",
+        "fixed_0_4_0": "refused (url)"
+      },
+      {
+        "case": "check url empty",
+        "legacy_0_3_0": "silently accepted",
+        "fixed_0_4_0": "refused (url)"
+      },
+      {
+        "case": "check url oversized",
+        "legacy_0_3_0": "silently accepted",
+        "fixed_0_4_0": "refused (url)"
+      },
+      {
+        "case": "check url invalid port",
+        "legacy_0_3_0": "unnamed crash (ValueError)",
+        "fixed_0_4_0": "refused (url)"
+      },
+      {
+        "case": "check url non-numeric port",
+        "legacy_0_3_0": "unnamed crash (ValueError)",
+        "fixed_0_4_0": "refused (url)"
+      },
+      {
+        "case": "check url broken IPv6",
+        "legacy_0_3_0": "unnamed crash (ValueError)",
+        "fixed_0_4_0": "refused (url)"
+      },
+      {
+        "case": "check text non-string",
+        "legacy_0_3_0": "unnamed crash (AttributeError)",
+        "fixed_0_4_0": "refused (text)"
+      },
+      {
+        "case": "batch urls as string",
+        "legacy_0_3_0": "silently accepted",
+        "fixed_0_4_0": "refused (urls)"
+      },
+      {
+        "case": "batch urls int element",
+        "legacy_0_3_0": "unnamed crash (AttributeError)",
+        "fixed_0_4_0": "refused (urls[1])"
+      },
+      {
+        "case": "batch urls over 1000",
+        "legacy_0_3_0": "silently accepted",
+        "fixed_0_4_0": "refused (urls)"
+      },
+      {
+        "case": "batch urls empty",
+        "legacy_0_3_0": "silently accepted",
+        "fixed_0_4_0": "refused (urls)"
+      },
+      {
+        "case": "block host empty",
+        "legacy_0_3_0": "silently accepted",
+        "fixed_0_4_0": "refused (host)"
+      },
+      {
+        "case": "block host int",
+        "legacy_0_3_0": "unnamed crash (AttributeError)",
+        "fixed_0_4_0": "refused (host)"
+      },
+      {
+        "case": "incident status not in enum",
+        "legacy_0_3_0": "silently accepted",
+        "fixed_0_4_0": "refused (status)"
+      },
+      {
+        "case": "incident id string",
+        "legacy_0_3_0": "silently accepted",
+        "fixed_0_4_0": "refused (id)"
+      },
+      {
+        "case": "incident id missing",
+        "legacy_0_3_0": "unnamed crash (KeyError)",
+        "fixed_0_4_0": "refused (id)"
+      },
+      {
+        "case": "feed url non-string",
+        "legacy_0_3_0": "silently accepted",
+        "fixed_0_4_0": "refused (url)"
+      },
+      {
+        "case": "body not an object",
+        "legacy_0_3_0": "unnamed crash (TypeError)",
+        "fixed_0_4_0": "refused (body)"
+      },
+      {
+        "case": "body invalid JSON",
+        "legacy_0_3_0": "unnamed crash (JSONDecodeError)",
+        "fixed_0_4_0": "refused (body)"
+      }
+    ]
+  },
+  "normalization": {
+    "uppercase_trailing_dot_domain": [
+      "mybank.example"
+    ],
+    "uppercase_token": [
+      "mybank"
+    ],
+    "official_exempt_after_normalization": true
+  },
+  "harm": {
+    "H1_substring_whitelist": {
+      "legacy_bank_com_official": true,
+      "legacy_rabbank_com_official": true,
+      "fixed_bank_com_official": false,
+      "fixed_string_domains_http": [
+        400,
+        "domains"
+      ]
+    },
+    "H2_added_brand_not_live": {
+      "legacy_impersonation": {
+        "score": 0.9999,
+        "band": "high",
+        "brand": "Banque Misr",
+        "taqlid": 0.6645
+      },
+      "legacy_official": {
+        "score": 0.682,
+        "band": "review",
+        "brand": "Banque Misr",
+        "official": false
+      },
+      "legacy_official_exempt": false,
+      "fixed_add_http": [
+        201,
+        {
+          "id": 51,
+          "brands": 51,
+          "live": true
+        }
+      ],
+      "fixed_impersonation": {
+        "score": 1.0,
+        "band": "high",
+        "brand": "MyBank"
+      },
+      "fixed_official_exempt": true
+    },
+    "H3_own_official_false_block": {
+      "legacy_uppercase_domain": {
+        "score": 1.0,
+        "official": false
+      },
+      "legacy_scheme_domain": {
+        "score": 1.0,
+        "official": false
+      },
+      "fixed_uppercase_normalized_exempt": true
+    },
+    "H4_string_tokens_poison_registry": {
+      "legacy_tokens_string_variants_list": "unnamed crash (TypeError)",
+      "legacy_tokens_and_variants_strings_score": 0.0
+    },
+    "H5_batch_string_char_verdicts": {
+      "legacy_verdict_count": 30,
+      "fixed_http": [
+        400,
+        "urls"
+      ]
+    },
+    "H6_malformed_feed_line": {
+      "legacy_job_status_after_crash": "running",
+      "fixed_feed": {
+        "feed": "https://feed.stub/",
+        "urls": 3,
+        "high": 1,
+        "review": 0,
+        "skipped_malformed": 1
+      },
+      "fixed_job_status": "done",
+      "fixed_fetch_failure_job_status": "failed",
+      "fixed_invalid_json_http": [
+        400,
+        "body"
+      ]
+    },
+    "H7_blocklist_trailing_dot": {
+      "legacy_blocked": false,
+      "fixed_blocked": true,
+      "fixed_http_verdict_score": 1.0
+    }
+  },
+  "controls": {
+    "verdicts_byte_identical_to_0_3_0": true,
+    "n_control_urls": 8,
+    "benign_n": 20000,
+    "benign_share_at_0_75": 0.00565,
+    "official_domains": 50,
+    "all_official_zero": true
+  },
+  "bars": {
+    "B1_invalid_grid_refused_by_name": true,
+    "B2_substring_whitelist_closed": true,
+    "B3_added_brand_live_without_restart": false,
+    "B4_own_official_not_false_blocked": true,
+    "B5_batch_and_feed_resilience": true,
+    "B6_controls_unchanged": true,
+    "B7_blocklist_trailing_dot": true
+  },
+  "bar_notes": {
+    "B3": "did NOT trip as preregistered: legacy impersonation TAQLID was 0.6645, not <0.45 — the lexical model and a wrong-brand match (Banque Misr) already banded it high. Measured harm is wrong-brand attribution plus the added brand's own official domain scoring review (0.682) instead of exempt; fixed side attributes MyBank and exempts the official domain, live without restart.",
+    "H4": "preregistration predicted string tokens make a brand invisible; measured stronger: tokens-string with variants=[] crashes every score (str+list in all_tokens), and only tokens+variants both strings give the invisible-brand 0.0."
+  }
+}
