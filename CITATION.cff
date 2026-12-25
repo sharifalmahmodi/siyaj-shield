@@ -5,8 +5,8 @@ type: software
 authors:
   - family-names: "AL-MAHMODI"
     given-names: "Sharif Ahmed Mohammed Musaed"
-version: 0.2.0
-date-released: 2026-12-20
+version: 0.4.0
+date-released: 2026-12-25
 license: MIT
 abstract: >-
   Self-hosted platform scoring impersonation of Arab brands across scripts.

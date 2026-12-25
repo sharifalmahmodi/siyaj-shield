@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.4.0 — 2026-12-25
+- Registry & request contract: every input door (API, CLI, SDK, store,
+  worker) now validates and refuses by field name instead of coercing,
+  storing verbatim, or crashing unnamed. Brand payloads are normalized
+  (uppercase/trailing-dot official domains accepted and normalized;
+  scheme/path/port/wildcard domains, string-instead-of-list
+  domains/tokens/variants, empty lists, duplicate brand names and
+  duplicate official domains refused). Before, a string `domains` turned
+  the official exemption into a substring test (`bank.com` exempt under
+  `"arabbank.com"`), string `tokens` crashed every later score, and a
+  brand added via `POST /api/brands` never reached the running engine —
+  now it is live immediately without restart, correctly attributed, with
+  its official domain exempt. Batch `urls` as a string (30 per-character
+  verdicts before), >1,000 batches (silent truncation before), invalid
+  JSON, unknown/typo keys, non-enum incident status and malformed
+  authorities (invalid port / broken IPv6) are refused by name
+  (HTTP 400 with `field`, CLI exit 3). One malformed feed line is counted
+  as `skipped_malformed` instead of killing ingestion; feed jobs fail by
+  name instead of sticking in `running`. Blocklist matching normalizes
+  case/trailing dot. Token-skeleton cache is content-keyed, not
+  `id()`-keyed. Pre-registered benchmark
+  (`scripts/registry_contract_benchmark.py`,
+  `docs/registry-contract.json`): 45-case invalid grid, legacy 33
+  silently accepted + 12 unnamed crashes + 0 refused by name, fixed
+  45/45 refused by name; control verdicts byte-identical to 0.3.0,
+  benign ≥0.75 share unchanged 0.565% (20,000 Tranco), 50/50 official
+  exempt. Bar B3 did not trip as written (legacy TAQLID 0.6645, not
+  <0.45 — declared in docs). 8 new tests (43 total).
+
 ## 0.3.0 — 2026-12-24
 - URL-form deception: brand in URL userinfo
   (`https://arabbank.com@evil.example/login`, schemeless form, or brand

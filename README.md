@@ -28,6 +28,7 @@ fraud losses, half of Saudi respondents losing >$10M/year.
 | Live OpenPhish feed, 300 URLs | engine high 50.0%, high+review 76.3% |
 | IDN homograph robustness (82 generated Cyrillic/Greek lookalike attacks, Unicode + punycode forms / 19,993 Tranco benign) | recall @1% FPR **1.2% → 100%** punycode, 75.6% → **100%** Unicode after IDNA decoding + lookalike folding (0.2.0); benign ≥0.75 share unchanged 0.565% |
 | URL-form deception (176 generated userinfo / schemeless-userinfo / percent-encoded-path attacks / 20,000 Tranco benign) | recall @0.75 **0% → 100%** userinfo, 13.2% → **100%** percent-encoded path after userinfo scoring + percent-decoding (0.3.0); benign ≥0.75 share unchanged 0.565%; integer/hex/octal/IPv6 IP hosts now detected |
+| Registry & request contract (45-case invalid grid + harm cases, generated; 20,000 Tranco benign control) | legacy **33 silently accepted + 12 unnamed crashes, 0 refused by name** → fixed **45/45 refused by field name**; string-`domains` substring whitelist (`bank.com` exempt) closed; added brand live without restart; benign ≥0.75 share unchanged 0.565% (0.4.0) |
 | Speed | ≈18 ms/URL pure Python, threaded API, batch ≤1,000 |
 
 Honest limits, up front: attack domains in the benchmark are generated
@@ -41,6 +42,8 @@ domains of your brands before production.
 ![IDN homograph check — real engine output, PIL rendering](docs/screenshots/04-idn-homograph.png)
 
 ![URL-form deception check — real engine output, PIL rendering](docs/screenshots/05-url-form.png)
+
+![Registry contract check — real benchmark output, PIL rendering](docs/screenshots/06-registry-contract.png)
 
 ## The system (not a single tool)
 
