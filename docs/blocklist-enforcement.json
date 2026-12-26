@@ -1,0 +1,40 @@
+{
+ "legacy_0.4.0": {
+  "single": 1.0,
+  "batch": 0.5938,
+  "message": 0.5938,
+  "subdomain_single": 0.735,
+  "feed_door": 0.5938,
+  "invalid_hosts_accepted": [
+   "evil#.com",
+   "evil;.com",
+   "localhost",
+   "-evil.com",
+   "evil-.com"
+  ]
+ },
+ "fixed": {
+  "single": 1.0,
+  "batch": 1.0,
+  "message": 1.0,
+  "subdomain_single": 1.0,
+  "feed_high": 1,
+  "feed_recorded_score": 1.0,
+  "invalid_hosts_refused": [
+   "evil#.com",
+   "evil;.com",
+   "localhost",
+   "-evil.com",
+   "evil-.com"
+  ],
+  "control_benign_api": 0.483,
+  "control_benign_engine": 0.483,
+  "control_parent_blocked": false,
+  "control_sibling_blocked": false,
+  "control_sub_blocked": true,
+  "control_deeper_blocked": true,
+  "control_official_score": 0.0,
+  "explicit_official_block_score": 1.0
+ },
+ "note": "batch remains stateless (no verdict/incident rows) but enforcement is identical; explicit analyst block wins over official exemption (declared)"
+}
