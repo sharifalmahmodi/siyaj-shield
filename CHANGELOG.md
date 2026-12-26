@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.5.0 — 2026-12-26
+- Blocklist enforcement consistency: an analyst-blocked host now stays
+  blocked through every door. Before, only `POST /api/check/url` applied
+  the blocklist — the same blocked host scored 0.5938 via batch and via
+  a message-embedded URL, 0.735 as a subdomain (`login.` prefix escaped
+  the exact-host match), and 0.5938 through feed ingestion. Now one
+  `apply_blocklist` path serves single/batch/message/feed/CLI `--db`,
+  blocking a host covers its subdomains (never the reverse: a blocked
+  subdomain does not block parent or siblings; IP hosts match exactly;
+  suffix candidates need ≥2 labels so a block cannot widen to a TLD),
+  and an explicit analyst block wins over official-domain exemption
+  (declared — a compromised official host must be blockable; `official`
+  stays visible). Batch remains stateless (no verdict/incident rows,
+  declared) with identical enforcement. `parse_block`/`Store.block`
+  refuse hosts that corrupt hosts/RPZ exports (`evil#.com`, `evil;.com`,
+  `-evil.com`, single-label) by field name; Unicode IDN hosts are
+  IDNA-canonicalized so Unicode and `xn--` forms match; the label
+  pattern no longer forbids interior hyphens (hyphenated official and
+  blocked hosts were refused before). Pre-registered benchmark
+  (`scripts/blocklist_benchmark.py`, `docs/blocklist-enforcement.json`):
+  legacy doors 1.0/0.5938/0.5938/0.735/0.5938 → fixed 1.0 on every door,
+  5/5 invalid hosts refused, benign control unchanged, official control
+  0.0 until explicitly blocked. Headline TAQLID/model metrics unchanged
+  (declared, not re-run). 4 new tests (47 total).
+
 ## 0.4.0 — 2026-12-25
 - Registry & request contract: every input door (API, CLI, SDK, store,
   worker) now validates and refuses by field name instead of coercing,
