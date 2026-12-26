@@ -7,13 +7,13 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
 from siyaj.brands import BRANDS, Brand
-from siyaj.request import (RequestError, parse_batch, parse_brand_payload,
-                           parse_check_url)
+from siyaj.request import (RequestError, parse_batch, parse_block,
+                           parse_brand_payload, parse_check_url)
 from siyaj.engine import Engine
 from siyaj.features import FEATURE_NAMES, extract
 from siyaj.message import normalize_ar, score_message
 from siyaj.report import warning_sheet
-from siyaj.store import Store
+from siyaj.store import Store, apply_blocklist
 from siyaj.taqlid import (registrable_domain, score_host, score_url,
                           skeleton, strip_lures, weighted_distance)
 
@@ -344,6 +344,55 @@ class TestRegistryContract(unittest.TestCase):
             score_host("alphabank-secure.xyz", a)["brand"], "Alpha")
         self.assertEqual(
             score_host("betabank-secure.xyz", b)["brand"], "Beta")
+
+
+class TestBlocklistEnforcement(unittest.TestCase):
+    """0.5.0: a blocked host must stay blocked through every door."""
+
+    def setUp(self):
+        self.tmp = tempfile.NamedTemporaryFile(suffix=".db", delete=False)
+        self.store = Store(self.tmp.name)
+        self.store.seed_brands(BRANDS)
+        self.engine = Engine.from_store(self.store)
+
+    def tearDown(self):
+        os.unlink(self.tmp.name)
+
+    def test_subdomain_of_blocked_host_is_blocked(self):
+        self.store.block("quiet-example.com", "analyst")
+        self.assertTrue(self.store.is_blocked("login.quiet-example.com"))
+        self.assertTrue(self.store.is_blocked("a.b.quiet-example.com"))
+        v = apply_blocklist(self.store,
+                            self.engine.check_url("https://login.quiet-example.com/"))
+        self.assertEqual((v["score"], v["band"], v["blocked"]), (1.0, "high", True))
+
+    def test_blocked_subdomain_does_not_widen(self):
+        self.store.block("login.only-sub.example", "analyst")
+        self.assertFalse(self.store.is_blocked("only-sub.example"))
+        self.assertFalse(self.store.is_blocked("mail.only-sub.example"))
+        self.assertTrue(self.store.is_blocked("x.login.only-sub.example"))
+
+    def test_invalid_block_hosts_refused_by_name(self):
+        for h in ("evil#.com", "evil;.com", "localhost", "-evil.com",
+                  "evil-.com", "evil..com"):
+            with self.assertRaises(RequestError) as cm:
+                parse_block({"host": h})
+            self.assertEqual(cm.exception.field, "host")
+            with self.assertRaises(RequestError):
+                self.store.block(h, "x")
+        self.assertEqual(parse_block({"host": "127.0.0.1"})[0], "127.0.0.1")
+        self.assertEqual(parse_block({"host": "https://Evil-Example.com/x"})[0],
+                         "evil-example.com")
+
+    def test_explicit_block_wins_over_official_exemption(self):
+        v = apply_blocklist(self.store, self.engine.check_url(
+            "https://www.alrajhibank.com.sa/login"))
+        self.assertEqual(v["score"], 0.0)
+        self.store.block("alrajhibank.com.sa", "compromised")
+        v = apply_blocklist(self.store, self.engine.check_url(
+            "https://www.alrajhibank.com.sa/login"))
+        self.assertEqual((v["score"], v["blocked"], v["official"]),
+                         (1.0, True, True))
 
 
 if __name__ == "__main__":
