@@ -20,7 +20,7 @@ from .request import (RequestError, parse_batch, parse_block,
                       parse_brand_payload, parse_check_message,
                       parse_check_url, parse_feed_job,
                       parse_incident_status, parse_json_body)
-from .store import Store
+from .store import Store, apply_blocklist
 
 CONSOLE = """<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <title>سياج — وحدة تحكم المحلل</title>
@@ -110,25 +110,35 @@ def make_handler(store: Store, engine: Engine, token: str | None):
                 body = self._json_body()
                 if path == "/api/check/url":
                     url = parse_check_url(body)
-                    verdict = engine.check_url(url)
+                    verdict = apply_blocklist(store, engine.check_url(url))
                     host = verdict["host"]
-                    if store.is_blocked(host):
-                        verdict.update(score=1.0, band="high")
-                        verdict["reasons_ar"].append("النطاق في قائمة الحظر المحلية")
                     store.record_verdict(url, "url", verdict["score"],
                                          verdict["band"], verdict["brand"],
                                          verdict["position"], verdict, "api")
-                    if verdict["band"] == "high" and not verdict["official"]:
+                    if verdict["band"] == "high" and (not verdict["official"]
+                                                   or verdict["blocked"]):
                         store.open_incident(host, verdict["brand"], verdict["score"])
                     return self._send(200, json.dumps(verdict, ensure_ascii=False))
                 if path == "/api/check/message":
                     text = parse_check_message(body)
                     verdict = engine.check_message(text)
+                    for uv in verdict["url_verdicts"]:
+                        apply_blocklist(store, uv)
+                    worst = max([v["score"] for v in verdict["url_verdicts"]],
+                                default=0.0)
+                    if worst > verdict["score"]:
+                        verdict["score"] = worst
+                        verdict["band"] = ("high" if worst >= 0.75 else
+                                           "review" if worst >= 0.45 else "low")
                     store.record_verdict(text[:500], "message", verdict["score"],
                                          verdict["band"], None, None, verdict, "api")
                     return self._send(200, json.dumps(verdict, ensure_ascii=False))
                 if path == "/api/check/batch":
-                    out = [engine.check_url(u) for u in parse_batch(body)]
+                    # Batch stays stateless (no verdict/incident rows,
+                    # declared) but blocklist enforcement is identical
+                    # to the single-check door (0.5.0).
+                    out = [apply_blocklist(store, engine.check_url(u))
+                           for u in parse_batch(body)]
                     return self._send(200, json.dumps({"verdicts": out}, ensure_ascii=False))
                 if path == "/api/brands":
                     brand = parse_brand_payload(body)

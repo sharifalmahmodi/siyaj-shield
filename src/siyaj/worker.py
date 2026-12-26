@@ -11,21 +11,21 @@ import urllib.request
 
 from .engine import Engine
 from .request import RequestError
-from .store import Store
+from .store import Store, apply_blocklist
 
 DEFAULT_FEED = "https://openphish.com/feed.txt"
 
 
 def ingest_feed(store: Store, engine: Engine, url: str = DEFAULT_FEED,
                 limit: int = 5000) -> dict:
-    req = urllib.request.Request(url, headers={"User-Agent": "siyaj/0.4"})
+    req = urllib.request.Request(url, headers={"User-Agent": "siyaj/0.5"})
     with urllib.request.urlopen(req, timeout=30) as resp:
         lines = resp.read().decode("utf-8", "replace").splitlines()
     urls = [l.strip() for l in lines if l.strip().startswith("http")][:limit]
     high = review = skipped = 0
     for u in urls:
         try:
-            v = engine.check_url(u)
+            v = apply_blocklist(store, engine.check_url(u))
         except RequestError:
             # One malformed feed line (e.g. invalid port) is counted and
             # skipped; before 0.4.0 it raised and killed the whole ingest.

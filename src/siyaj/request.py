@@ -13,6 +13,7 @@ unnamed crash. Valid operator input that merely needs DNS normalization
 """
 from __future__ import annotations
 
+import ipaddress
 import json
 import re
 from urllib.parse import urlparse
@@ -56,7 +57,10 @@ def _string(value, field, max_len, allow_empty=False):
 
 # --- brand registry --------------------------------------------------------
 
-_LABEL_RE = re.compile(r"[^\W_](?:[^\W-]*[^\W_])?\Z", re.UNICODE)
+# Label: alphanumerics (Unicode) joined by hyphen runs; no leading/trailing
+# hyphen, no underscore. (The pre-0.5.0 pattern forbade interior hyphens
+# entirely, refusing hyphenated official/blocked hosts.)
+_LABEL_RE = re.compile(r"[^\W_]+(?:-+[^\W_]+)*\Z", re.UNICODE)
 _TOKEN_RE = re.compile(r"[a-z0-9]+(?:-[a-z0-9]+)*\Z")
 
 
@@ -195,19 +199,64 @@ def parse_batch(body) -> list:
     return [validate_url(u, f"urls[{i}]") for i, u in enumerate(urls)]
 
 
+def canonical_host(host) -> str:
+    """Canonical form for blocklist storage/matching, or "" if unusable.
+
+    Lowercase, trailing dot stripped, Unicode IDN labels IDNA-encoded to
+    punycode so the Unicode and xn-- forms of one host match each other.
+    """
+    if not isinstance(host, str):
+        return ""
+    host = host.strip().lower().rstrip(".")
+    if not host or any(c.isspace() or ord(c) < 0x20 for c in host):
+        return ""
+    try:
+        return str(ipaddress.ip_address(host.strip("[]")))
+    except ValueError:
+        pass
+    labels = []
+    for label in host.split("."):
+        if not label:
+            return ""
+        try:
+            labels.append(label.encode("idna").decode("ascii"))
+        except (UnicodeError, ValueError):
+            return ""
+    return ".".join(labels)
+
+
+def validate_block_host(raw) -> str:
+    """A blockable host (bare or full URL), normalized, or refusal by name.
+
+    0.5.0: before, ``evil#.com`` / ``evil;.com`` / ``-evil.com`` /
+    single-label hosts were stored verbatim and corrupted hosts/RPZ
+    exports; a subdomain of a blocked host was not blocked at all.
+    """
+    raw = _string(raw, "host", MAX_URL_LEN).strip()
+    from .taqlid import host_of
+    host = canonical_host(host_of(raw) if any(c in raw for c in "/@") else raw)
+    if not host:
+        raise RequestError("host", "no valid host to block")
+    try:
+        ipaddress.ip_address(host)
+        return host  # IP hosts block exactly, never by suffix
+    except ValueError:
+        pass
+    labels = host.split(".")
+    if len(labels) < 2:
+        raise RequestError("host", f"{raw!r} is a single label; "
+                                   "block a registrable host or an IP")
+    if len(host) > 253 or any(not 1 <= len(l) <= 63
+                              or not _LABEL_RE.fullmatch(l) for l in labels):
+        raise RequestError("host", f"{raw!r} is not a valid host")
+    if labels[-1].isdigit():
+        raise RequestError("host", f"{raw!r} looks like a malformed IP")
+    return host
+
+
 def parse_block(body) -> tuple:
     _object(body, {"host", "reason"}, {"host"})
-    raw = _string(body["host"], "host", MAX_URL_LEN).strip()
-    # Accept a bare host or a full URL; store the normalized host either way
-    # so a trailing-dot or uppercase form cannot bypass the blocklist.
-    from .taqlid import host_of
-    host = host_of(raw) if any(c in raw for c in "/@") else \
-        raw.lower().rstrip(".")
-    if not host or any(c.isspace() for c in host):
-        raise RequestError("host", "no valid host to block")
-    labels = host.split(".")
-    if any(not label or len(label) > 63 for label in labels):
-        raise RequestError("host", f"{raw!r} is not a valid host")
+    host = validate_block_host(body["host"])
     reason = _string(body.get("reason", "analyst"), "reason", 200)
     return host, reason
 

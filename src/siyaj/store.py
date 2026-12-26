@@ -10,7 +10,8 @@ import sqlite3
 import threading
 import time
 
-from .request import INCIDENT_STATUSES, RequestError, validate_brand_fields
+from .request import (INCIDENT_STATUSES, RequestError, canonical_host,
+                      validate_block_host, validate_brand_fields)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS brands (
@@ -127,15 +128,36 @@ class Store:
 
     # blocklist ----------------------------------------------------------
     def block(self, host, reason, ttl_days=90):
-        host = host.strip().lower().rstrip(".")
+        # Validated at the store door too (0.5.0): no caller can persist
+        # a host that corrupts hosts/RPZ exports or never matches.
+        host = validate_block_host(host)
+        if isinstance(ttl_days, bool) or not isinstance(ttl_days, (int, float)) \
+                or not 0 < ttl_days <= 3650:
+            raise RequestError("ttl_days", "must be a number in (0, 3650]")
         now = time.time()
         self._write("INSERT OR REPLACE INTO blocklist(host,reason,added,expires)"
                     " VALUES(?,?,?,?)", (host, reason, now, now + ttl_days * 86400))
+        return host
 
     def is_blocked(self, host):
-        host = host.strip().lower().rstrip(".")
-        rows = self._read("SELECT host FROM blocklist WHERE host=? AND expires>?",
-                          (host, time.time()))
+        """Exact host, or any subdomain of a blocked host (0.5.0).
+
+        Blocking ``evil.example`` blocks ``login.evil.example`` — before,
+        the subdomain form escaped the analyst's block entirely. The
+        reverse never holds: blocking a subdomain does not block its
+        parent or siblings. Suffix candidates need >= 2 labels and IP
+        hosts match exactly only, so a block can never widen to a TLD.
+        """
+        host = canonical_host(host)
+        if not host:
+            return False
+        labels = host.split(".")
+        candidates = [host] if labels[-1].isdigit() else [
+            ".".join(labels[i:]) for i in range(len(labels) - 1)]
+        marks = ",".join("?" * len(candidates))
+        rows = self._read(
+            f"SELECT host FROM blocklist WHERE host IN ({marks}) AND expires>?",
+            (*candidates, time.time()))
         return bool(rows)
 
     def export_blocklist(self, fmt="hosts"):
@@ -188,3 +210,24 @@ class Store:
             "blocklist": one("SELECT COUNT(*) c FROM blocklist"),
             "jobs_pending": one("SELECT COUNT(*) c FROM jobs WHERE status='pending'"),
         }
+
+
+def apply_blocklist(store: Store, verdict: dict) -> dict:
+    """Apply the local blocklist to one URL verdict, whichever door made it.
+
+    0.5.0: only POST /api/check/url did this; batch, message-embedded
+    URLs and feed ingestion returned the raw engine score for a host an
+    analyst had already blocked. An explicit analyst block wins even
+    over official-domain exemption (declared: a compromised official
+    host must be blockable); ``official`` stays visible in the verdict.
+    """
+    blocked = store.is_blocked(verdict.get("host") or "")
+    verdict["blocked"] = blocked
+    if blocked:
+        verdict["score"] = 1.0
+        verdict["band"] = "high"
+        verdict.setdefault("reasons_ar", []).append(
+            "النطاق أو نطاقه الأب في قائمة الحظر المحلية")
+        verdict.setdefault("reasons_en", []).append(
+            "host or its parent is on the local blocklist")
+    return verdict
